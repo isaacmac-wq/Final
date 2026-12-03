@@ -154,113 +154,284 @@ def fish_stats(state: State) -> Page:
 
 
 
+
+
 @route
 def keep_or_release(state: State) -> Page:
     """Display the Pennsylvania keep or release checker."""
+
     return Page(state, [
         Header("Pennsylvania Keep or Release Checker"),
+
+        Text("Disclaimer: This is a statewide-rules prototype, "
+             "not a complete legal determination. "
+             "Always verify official Pennsylvania fishing "
+             "regulations before keeping a fish."),
+
         Text("Enter information about the fish you caught."),
 
-        "Fish Species:",
-        TextBox("species"),
+        Text("Fish Species:"),
+        SelectBox("species", [
+            "Largemouth Bass",
+            "Smallmouth Bass",
+            "Spotted Bass",
+            "Rainbow Trout",
+            "Brown Trout",
+            "Brook Trout",
+            "Lake Trout",
+            "Northern Pike",
+            "Chain Pickerel",
+            "Muskellunge",
+            "Tiger Muskellunge",
+            "Walleye",
+            "Saugeye",
+            "Sauger",
+            "American Shad",
+            "Hickory Shad",
+            "River Herring",
+            "Gizzard Shad",
+            "American Eel",
+            "Striped Bass",
+            "Bluegill",
+            "Yellow Perch",
+            "White Perch",
+            "Crappie",
+            "Channel Catfish",
+            "Flathead Catfish",
+            "White Bass",
+            "Rock Bass",
+            "Carp",
+            "Bowfin"
+        ]),
 
-        "Fish Length (inches):",
+        Text("Fish Length (inches):"),
         TextBox("size", 0.0, "number"),
 
-        "Date Caught (YYYY-MM-DD):",
+        Text("Date Caught (YYYY-MM-DD):"),
         TextBox("catch_date"),
 
-        "Waterway (lake, river, or stream):",
-        TextBox("waterway"),
+        Text("Select the waterway or regulation area:"),
+        SelectBox("waterway", [
+            "Commonwealth Inland Waters (General Rules)",
+            "Lake Erie and Tributaries",
+            "Delaware River and Estuary",
+            "Pymatuning Reservoir",
+            "Conowingo Reservoir",
+            "Big Bass or Panfish Special Regulation Water",
+            "Other / Not Sure"
+        ]),
+
+        Text("How many fish from this regulation group have you already kept today?"),
+        TextBox("daily_count", 0, "number"),
 
         Button("Check Regulations", "check_regulations"),
         Button("Home", "index")
     ])
 
 
+
+from datetime import date
+
 @route
 def check_regulations(state: State, species: str,
                       size: float, catch_date: str,
-                      waterway: str) -> Page:
-    """Check basic Pennsylvania fishing season restrictions."""
+                      waterway: str, daily_count: int) -> Page:
+    """Check Pennsylvania 2027 statewide fishing regulations."""
 
     result = ""
+    fish = species.strip().lower()
 
-    # Check for missing information
-    if species.strip() == "" or waterway.strip() == "":
-        result = "Please enter the species and waterway."
+    # Check missing or invalid information
+    if fish == "":
+        result = "Please select a fish species."
 
     elif size <= 0:
         result = "Please enter a valid fish length."
 
-    # Check the date format
-    elif (len(catch_date) != 10 or
-          catch_date[4] != "-" or
-          catch_date[7] != "-"):
-        result = "Enter the date as YYYY-MM-DD."
+    elif daily_count < 0:
+        result = "The daily catch count cannot be negative."
 
     else:
         try:
-            year = int(catch_date[0:4])
-            month = int(catch_date[5:7])
-            day = int(catch_date[8:10])
+            caught = date.fromisoformat(catch_date)
 
-            # Check that the date is valid
-            if month < 1 or month > 12:
-                result = "Invalid month."
+            year = caught.year
+            month_day = (caught.month, caught.day)
 
-            elif day < 1 or day > 31:
-                result = "Invalid day."
+            if year != 2027:
+                result = "This checker currently covers 2027 regulations."
 
-            elif year != 2026:
-                result = "This checker currently covers 2026."
+            # Special waterways need separate rules
+            elif waterway != "Commonwealth Inland Waters (General Rules)":
+                result = (
+                    "MORE INFORMATION NEEDED: "
+                    "This waterway may have special fishing regulations. "
+                    "The general statewide rules cannot determine whether "
+                    "this fish can be kept. Check the specific waterway "
+                    "regulations before keeping the fish."
+                )
 
             else:
-                fish = species.strip().lower()
+                minimum = 0
+                daily_limit = 0
+                closed = False
+                group = ""
 
-                # Check Pennsylvania bass regulations
-                if fish in ["bass", "largemouth bass",
-                            "smallmouth bass", "spotted bass"]:
+                # BASS
+                if fish in ["largemouth bass", "smallmouth bass",
+                            "spotted bass"]:
 
-                    # 2026 statewide bass no-harvest season
-                    if ((month == 4 and day >= 11) or
-                        (month == 5) or
-                        (month == 6 and day < 13)):
-                        result = (
-                            "RELEASE THE FISH. Pennsylvania's "
-                            "statewide bass no-harvest season "
-                            "is in effect on this date."
-                        )
+                    group = "bass"
+
+                    if (4, 10) <= month_day <= (6, 11):
+                        closed = True
+
+                    elif ((1, 1) <= month_day <= (4, 9) or
+                          (10, 1) <= month_day <= (12, 31)):
+                        minimum = 15
+                        daily_limit = 4
 
                     else:
-                        result = (
-                            "The date is outside the statewide "
-                            "bass no-harvest season. Check the "
-                            "minimum length, daily limit, and "
-                            "special waterway regulations before "
-                            "keeping the fish."
-                        )
+                        minimum = 12
+                        daily_limit = 6
 
-                # Check trout regulations
-                elif fish in ["trout", "rainbow trout",
-                              "brown trout", "brook trout"]:
+                # MUSKELLUNGE
+                elif fish in ["muskellunge", "tiger muskellunge"]:
+                    minimum = 40
+                    daily_limit = 1
+                    group = "muskellunge"
+
+                # PICKEREL
+                elif fish == "chain pickerel":
+                    minimum = 18
+                    daily_limit = 4
+                    group = "pickerel"
+
+                # NORTHERN PIKE
+                elif fish == "northern pike":
+                    minimum = 24
+                    daily_limit = 2
+                    group = "northern pike"
+
+                # WALLEYE AND SAUGEYE
+                elif fish in ["walleye", "saugeye"]:
+                    minimum = 15
+                    daily_limit = 6
+                    group = "walleye and saugeye"
+
+                    if ((3, 15) <= month_day <= (4, 30)):
+                        closed = True
+
+                # SAUGER
+                elif fish == "sauger":
+                    minimum = 12
+                    daily_limit = 6
+                    group = "sauger"
+
+                    if ((3, 15) <= month_day <= (4, 30)):
+                        closed = True
+
+                # AMERICAN SHAD
+                elif fish == "american shad":
+                    minimum = 0
+                    daily_limit = 3
+                    group = "american shad"
+
+                # HICKORY SHAD
+                elif fish == "hickory shad":
+                    closed = True
+                    group = "hickory shad"
+
+                # HERRING AND GIZZARD SHAD
+                elif fish in ["river herring", "gizzard shad"]:
+                    minimum = 0
+                    daily_limit = 50
+                    group = "herring and gizzard shad"
+                # AMERICAN EEL
+                elif fish == "american eel":
+                    minimum = 9
+                    daily_limit = 25
+                    group = "american eel"
+
+                # STRIPED BASS
+                elif fish == "striped bass":
+                    minimum = 20
+                    daily_limit = 2
+                    group = "striped bass"
+
+                # PANFISH AND OTHER GENERAL SPECIES
+                elif fish in [
+                    "bluegill", "yellow perch", "white perch",
+                    "crappie", "channel catfish", "flathead catfish",
+                    "white bass", "rock bass", "carp", "bowfin"
+                ]:
+                    minimum = 0
+                    daily_limit = 50
+                    group = "other gamefish and panfish"
+
+                # TROUT
+                elif fish in ["rainbow trout", "brown trout",
+                              "brook trout", "lake trout"]:
 
                     result = (
-                        "Trout regulations depend on the type "
-                        "of waterway and its classification. "
-                        "Check the current PFBC trout regulations "
-                        "before deciding whether to keep this fish."
+                        "MORE INFORMATION NEEDED: Trout regulations "
+                        "depend on the waterway's classification and "
+                        "whether it is managed as stocked trout water. "
+                        "You must check the trout-specific regulations."
                     )
 
                 else:
                     result = (
-                        "This species is not included in the "
-                        "current checker. Consult Pennsylvania's "
-                        "official fishing regulations."
+                        "MORE INFORMATION NEEDED: This species "
+                        "is not supported by the checker yet."
                     )
 
+                # Check the rules if a species was identified
+                if group != "" and result == "":
+
+                    if closed:
+                        result = (
+                            "RELEASE REQUIRED: This species is "
+                            "currently in a closed season or is "
+                            "closed to harvest."
+                        )
+
+                    elif size < minimum:
+                        result = (
+                            "RELEASE REQUIRED: Your fish is "
+                            + str(size) + " inches long. The "
+                            + str(minimum)
+                            + " inch minimum is required."
+                        )
+
+                    elif daily_count >= daily_limit:
+                        result = (
+                            "RELEASE REQUIRED: You have already kept "
+                            + str(daily_count) + " fish from the "
+                            + group + " regulation group today. "
+                            "The daily limit is "
+                            + str(daily_limit) + "."
+                        )
+
+                    else:
+                        result = (
+                            "MEETS STATEWIDE RULES: Your fish meets "
+                            "the minimum length and season "
+                            "requirements. You have kept "
+                            + str(daily_count) + " fish from the "
+                            + group + " group today. The daily "
+                            "limit is " + str(daily_limit)
+                            + ". Keeping this fish would bring "
+                            "your total to "
+                            + str(daily_count + 1) + "."
+                            " Check for any additional waterway "
+                            "restrictions before keeping it."
+                        )
+
         except ValueError:
-            result = "Please enter a valid date."
+            result = (
+                "Please enter a valid date using YYYY-MM-DD."
+            )
 
     return Page(state, [
         Header("Regulation Results"),
@@ -269,9 +440,11 @@ def check_regulations(state: State, species: str,
         Text("Length: " + str(size) + " inches"),
         Text("Date: " + catch_date),
         Text("Waterway: " + waterway),
+        Text("Already Kept Today: " + str(daily_count)),
         Button("Check Another Fish", "keep_or_release"),
         Button("Home", "index")
     ])
+
 
 
 @route
